@@ -1,6 +1,6 @@
 # Stresser
 
-A native Qt6 CPU/GPU stress test and hardware monitor for Linux. One app instead of FurMark + Crucible, no flatpak.
+A native Qt6 CPU/GPU stress test and hardware monitor for Linux.
 
 ![Stresser](docs/screenshot.png)
 
