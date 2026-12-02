@@ -33,7 +33,30 @@ void Graph::paintEvent(QPaintEvent *)
     p.setPen(pal.color(QPalette::Mid));
     p.drawRect(outer);
 
-    const int top = 20, left = 34, right = 6, bottom = 6;
+    QFont small = font();
+    small.setPointSizeF(small.pointSizeF() * 0.8);
+    p.setFont(small);
+    const QFontMetricsF fm(small);
+    const qreal lineH = 16, pad = 6, gap = 12;
+
+    // Header: title on the left, legend (latest values) on the right. If the
+    // two don't fit side by side, the legend moves to its own row below.
+    const QString header = m_title + (m_unit.isEmpty() ? "" : " (" + m_unit + ")");
+    QStringList legend;
+    qreal legendW = 0;
+    for (const auto &s : m_series) {
+        double last = s.data.isEmpty() ? NAN : s.data.last();
+        legend << s.name + " " + (std::isnan(last) ? QString("—") : QString::number(last, 'f', 0));
+        // Measure against a 3-digit value so the layout doesn't flip as numbers change.
+        const qreal w = std::max(fm.horizontalAdvance(legend.last()), fm.horizontalAdvance(s.name + " 000"));
+        legendW += w + (legendW > 0 ? gap : 0);
+    }
+    const qreal avail = width() - 2 * pad;
+    const bool wrap = legendW > 0 && fm.horizontalAdvance(header) + gap + legendW > avail;
+    const qreal legendY = wrap ? 2 + lineH : 2;
+
+    const int left = 34, right = 6, bottom = 6;
+    const int top = int(legendY + lineH) + 8;  // room for the top Y label
     const QRectF plot(left, top, width() - left - right, height() - top - bottom);
 
     // Y scale grows when a value goes above yMax.
@@ -46,9 +69,6 @@ void Graph::paintEvent(QPaintEvent *)
 
     QColor grid = pal.color(QPalette::Text);
     grid.setAlpha(40);
-    QFont small = font();
-    small.setPointSizeF(small.pointSizeF() * 0.8);
-    p.setFont(small);
     for (int i = 0; i <= 4; ++i) {
         double y = plot.bottom() - plot.height() * i / 4.0;
         p.setPen(grid);
@@ -58,20 +78,16 @@ void Graph::paintEvent(QPaintEvent *)
                    QString::number(yMax * i / 4.0, 'f', 0));
     }
 
-    // Title + legend with latest values.
-    QString header = m_title + (m_unit.isEmpty() ? "" : " (" + m_unit + ")");
     p.setPen(pal.color(QPalette::Text));
-    p.drawText(QRectF(6, 2, width() - 12, 16), Qt::AlignLeft | Qt::AlignVCenter, header);
-    qreal x = width() - 6;
+    p.drawText(QRectF(pad, 2, avail, lineH), Qt::AlignLeft | Qt::AlignVCenter,
+               fm.elidedText(header, Qt::ElideRight, avail));
+    qreal x = width() - pad;
     for (int i = m_series.size() - 1; i >= 0; --i) {
-        const auto &s = m_series[i];
-        double last = s.data.isEmpty() ? NAN : s.data.last();
-        QString txt = s.name + " " + (std::isnan(last) ? QString("—") : QString::number(last, 'f', 0));
-        qreal w = p.fontMetrics().horizontalAdvance(txt);
+        const qreal w = fm.horizontalAdvance(legend[i]);
         x -= w;
-        p.setPen(s.color);
-        p.drawText(QPointF(x, 14), txt);
-        x -= 12;
+        p.setPen(m_series[i].color);
+        p.drawText(QRectF(x, legendY, w, lineH), Qt::AlignLeft | Qt::AlignVCenter, legend[i]);
+        x -= gap;
     }
 
     // Lines, newest sample at the right edge.
