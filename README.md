@@ -23,4 +23,10 @@ qmake6 && make -j$(nproc)
 
 `make install` installs the binary, launcher and icon to `~/.local`. For a system-wide install (e.g. in a container build), use `qmake6 PREFIX=/usr && make && make install`.
 
+## CPU package power (optional)
+
+CPU package power comes from RAPL (`/sys/class/powercap/intel-rapl:0/energy_uj`), which the kernel makes readable by root only since [CVE-2020-8694](https://nvd.nist.gov/vuln/detail/CVE-2020-8694) ("PLATYPUS"): fine-grained energy readings can let an unprivileged program leak secrets such as cryptographic keys. Stresser never asks for root, so by default it shows "—" there.
+
+If you accept that risk on your machine, [`data/70-stresser-rapl.rules`](data/70-stresser-rapl.rules) is a udev rule that lets the `wheel` group read it. It ships fully commented out, and `make install` only copies it to `share/stresser/` as an example. To enable it, copy it to `/etc/udev/rules.d/` and uncomment the rule; the file explains each step.
+
 **Keys in the GPU window:** F11 for fullscreen, Esc to stop.

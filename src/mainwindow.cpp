@@ -313,7 +313,7 @@ void MainWindow::updateUi(const Snapshot &s)
     setTempColor(m_cpuTemp, s.cpuTemp, 75, 88);
     m_cpuUsage->setText(fmt(s.cpuUsage, 0, " %"));
     m_cpuClock->setText(fmt(s.cpuClockAvgMHz / 1000.0, 2, " GHz") + "  /  " + fmt(s.cpuClockMaxMHz / 1000.0, 2, " GHz"));
-    m_cpuPower->setText(std::isnan(s.cpuPowerW) ? "— (RAPL is root-only)" : fmt(s.cpuPowerW, 1, " W"));
+    m_cpuPower->setText(std::isnan(s.cpuPowerW) ? "— (RAPL is root-only, see README)" : fmt(s.cpuPowerW, 1, " W"));
     QStringList temps;
     for (const auto &t : s.cpuTemps)
         temps << t.first + " " + fmt(t.second, 1, "°");

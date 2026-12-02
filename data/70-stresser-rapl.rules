@@ -1,0 +1,28 @@
+# Optional: let Stresser show CPU package power without root.
+#
+# Everything here is commented out and does nothing until you opt in.
+#
+# What it does:
+#   Stresser reads CPU package power from RAPL, via
+#   /sys/class/powercap/intel-rapl:*/energy_uj. The kernel makes that file
+#   readable by root only. The rule below lets members of the "wheel" group
+#   read it too (it is never made world-readable).
+#
+# Why it is off by default (the risk):
+#   Since CVE-2020-8694 ("PLATYPUS"), energy counters are root-only because
+#   fine-grained power readings let an unprivileged program infer what other
+#   code is doing, enough to leak secrets such as cryptographic keys over
+#   time. With this rule, any program running as a wheel user can take those
+#   readings. Only enable it on a machine you trust everything you run on,
+#   e.g. a single-user desktop.
+#
+# To enable:
+#   1. sudo cp 70-stresser-rapl.rules /etc/udev/rules.d/
+#   2. In /etc/udev/rules.d/70-stresser-rapl.rules, uncomment the rule line
+#      below (change "wheel" if your admin group is different, e.g. "sudo").
+#   3. sudo udevadm trigger --subsystem-match=powercap --action=add
+#      (or reboot), then restart Stresser.
+#
+# To disable: delete /etc/udev/rules.d/70-stresser-rapl.rules and reboot.
+
+#ACTION=="add", SUBSYSTEM=="powercap", KERNEL=="intel-rapl:*", RUN+="/usr/bin/chgrp wheel /sys%p/energy_uj", RUN+="/usr/bin/chmod g+r /sys%p/energy_uj"

@@ -26,4 +26,8 @@ desktop.path = $$PREFIX/share/applications
 icon.files = data/stresser.svg
 icon.path = $$PREFIX/share/icons/hicolor/scalable/apps
 
-INSTALLS += target desktop icon
+# Opt-in example only: fully commented out, never installed into rules.d.
+rapl.files = data/70-stresser-rapl.rules
+rapl.path = $$PREFIX/share/stresser
+
+INSTALLS += target desktop icon rapl
