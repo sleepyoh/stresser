@@ -2,6 +2,7 @@
 
 #include "cpustress.h"
 #include "gpuwindow.h"
+#include "memstress.h"
 #include "sensors.h"
 
 #include <QElapsedTimer>
@@ -42,13 +43,14 @@ private:
 
     Sensors m_sensors;
     CpuStress m_cpu;
+    MemStress m_mem;
     QPointer<GpuWindow> m_gpu;
     QTimer *m_timer = nullptr;
 
     // Controls
-    QCheckBox *m_cpuOn, *m_gpuOn;
-    QSpinBox *m_threads, *m_cpuLimit, *m_gpuLimit;
-    QComboBox *m_cpuMode, *m_gpuLoad, *m_duration;
+    QCheckBox *m_cpuOn, *m_gpuOn, *m_memOn;
+    QSpinBox *m_threads, *m_cpuLimit, *m_gpuLimit, *m_memSize;
+    QComboBox *m_cpuMode, *m_gpuLoad, *m_duration, *m_memMode;
     QPushButton *m_startBtn;
     QLabel *m_timeLabel, *m_status;
 
@@ -62,7 +64,7 @@ private:
     Graph *m_gpuGraph, *m_gpuPowerGraph;
 
     // Memory card
-    QLabel *m_memLabel, *m_swapLabel, *m_vramLabel;
+    QLabel *m_memLabel, *m_swapLabel, *m_vramLabel, *m_memTest;
     QProgressBar *m_memBar, *m_swapBar, *m_vramBar;
     Graph *m_memGraph;
 
@@ -70,7 +72,11 @@ private:
     bool m_running = false;
     QElapsedTimer m_runClock;
     int m_runSeconds = 0;  // 0 = unlimited
-    bool m_runCpu = false, m_runGpu = false;
+    bool m_runCpu = false, m_runGpu = false, m_runMem = false;
+    double m_memTestGiB = 0, m_swapAtStartMiB = NAN, m_memGBs = NAN;
+    bool m_swapGrew = false;
+    std::uint64_t m_memLastBytes = 0;
+    QElapsedTimer m_memRateClock;
     int m_cpuOverTicks = 0, m_gpuOverTicks = 0;
     struct Peaks {
         double cpuTemp = NAN, cpuPower = NAN, gpuJunction = NAN, gpuEdge = NAN, gpuMem = NAN, gpuPower = NAN;

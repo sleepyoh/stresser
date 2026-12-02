@@ -123,6 +123,24 @@ QWidget *MainWindow::buildControls()
             m_gpu->setLoad(GpuWindow::Load(m_gpuLoad->currentData().toInt()));
     });
 
+    m_memOn = new QCheckBox("RAM");
+    m_memOn->setChecked(false);  // fills most of RAM, so opt-in
+    m_memSize = new QSpinBox;
+    {
+        const Snapshot s = m_sensors.read();
+        const int totalGiB = std::max(1, int(s.memTotalMiB / 1024.0));
+        const int freeGiB = int((s.memTotalMiB - s.memUsedMiB) / 1024.0);
+        m_memSize->setRange(1, totalGiB);
+        m_memSize->setValue(std::max(1, int(freeGiB * 0.8)));
+    }
+    m_memSize->setSuffix(" GiB");
+    m_memSize->setToolTip("How much RAM to test. Capped at start to what is free, so nothing gets swapped out.");
+    m_memMode = new QComboBox;
+    m_memMode->addItem("Verify patterns (find errors)", MemStress::Verify);
+    m_memMode->addItem("Bandwidth (max load)", MemStress::Bandwidth);
+    m_memMode->setItemData(0, "Writes test patterns and reads them back; stops on the first error", Qt::ToolTipRole);
+    m_memMode->setItemData(1, "Streams through the memory as fast as possible, no checking", Qt::ToolTipRole);
+
     m_duration = new QComboBox;
     for (int m : {1, 5, 10, 15, 30, 60})
         m_duration->addItem(QString("%1 min").arg(m), m * 60);
@@ -172,10 +190,14 @@ QWidget *MainWindow::buildControls()
     g->addWidget(new QLabel("Stop if GPU hotspot ≥"), 1, 3, Qt::AlignRight);
     g->addWidget(m_gpuLimit, 1, 4);
 
+    g->addWidget(m_memOn, 2, 0);
+    g->addWidget(m_memSize, 2, 1);
+    g->addWidget(m_memMode, 2, 2);
+
     g->addWidget(new QLabel("Duration:"), 0, 5, Qt::AlignRight);
     g->addWidget(m_duration, 0, 6);
     g->addWidget(m_timeLabel, 1, 5, 1, 2);
-    g->addWidget(m_startBtn, 0, 7, 2, 1);
+    g->addWidget(m_startBtn, 0, 7, 3, 1);
     g->setColumnStretch(2, 1);
     return box;
 }
@@ -261,9 +283,17 @@ QWidget *MainWindow::buildMemCard()
     addBar("Swap", m_swapLabel, m_swapBar);
     addBar("VRAM", m_vramLabel, m_vramBar);
 
-    m_memGraph = new Graph("Used", "%", 100);
+    auto *testRow = new QHBoxLayout;
+    testRow->addWidget(new QLabel("RAM test"));
+    testRow->addStretch();
+    testRow->addWidget(m_memTest = valueLabel());
+    m_memTest->setText("idle");
+    v->addLayout(testRow);
+
+    m_memGraph = new Graph("Used & test speed", "% / GB/s", 100);
     m_memGraph->addSeries("RAM", QColor("#46a758"));
     m_memGraph->addSeries("VRAM", QColor("#8e4ec6"));
+    m_memGraph->addSeries("GB/s", QColor("#3e8ed0"));
     v->addWidget(m_memGraph, 1);
     return box;
 }
@@ -320,7 +350,26 @@ void MainWindow::updateUi(const Snapshot &s)
     setBar(m_memBar, memPct);
     setBar(m_swapBar, pct(s.swapUsedMiB, s.swapTotalMiB));
     setBar(m_vramBar, vramPct);
-    m_memGraph->addSample({memPct, vramPct});
+    if (m_mem.running()) {
+        const std::uint64_t bytes = m_mem.bytesProcessed();
+        if (m_memRateClock.isValid() && m_memRateClock.elapsed() > 0)
+            m_memGBs = double(bytes - m_memLastBytes) / (m_memRateClock.restart() / 1000.0) / 1e9;
+        else
+            m_memRateClock.start();
+        m_memLastBytes = bytes;
+        const std::uint64_t errs = m_mem.errors();
+        m_memTest->setText(QString("%1 GiB · %2 · pass %3 · %4")
+                               .arg(m_memTestGiB, 0, 'f', 1)
+                               .arg(fmt(m_memGBs, 1, " GB/s"))
+                               .arg(m_mem.passes(), 0, 'f', 1)
+                               .arg(m_memMode->currentData().toInt() == MemStress::Verify
+                                        ? QString("%1 error%2").arg(errs).arg(errs == 1 ? "" : "s")
+                                        : QString("no checking")));
+        m_memTest->setStyleSheet(errs ? "color:#e5484d; font-weight:bold;" : "");
+    } else {
+        m_memGBs = NAN;
+    }
+    m_memGraph->addSample({memPct, vramPct, m_memGBs});
 }
 
 void MainWindow::trackRun(const Snapshot &s)
@@ -335,6 +384,18 @@ void MainWindow::trackRun(const Snapshot &s)
     if (m_cpu.running() && !std::isnan(s.cpuClockAvgMHz)) { p.cpuClockSum += s.cpuClockAvgMHz; ++p.cpuClockN; }
     if (m_gpu && !std::isnan(s.gpuClockMHz)) { p.gpuClockSum += s.gpuClockMHz; ++p.gpuClockN; }
     if (m_gpu && m_gpu->fps() > 0) { p.fpsSum += m_gpu->fps(); ++p.fpsN; }
+
+    if (m_runMem) {
+        if (m_mem.errors() > 0) {
+            stopTest("MEMORY ERROR " + m_mem.firstError());
+            return;
+        }
+        // Swap growing during the test means the system ran short and pages are going to disk.
+        if (!std::isnan(m_swapAtStartMiB) && s.swapUsedMiB - m_swapAtStartMiB > 256 && !m_swapGrew) {
+            m_swapGrew = true;
+            m_status->setText(m_status->text() + "  ⚠ Swap is growing: lower the RAM test size.");
+        }
+    }
 
     // Safety limits: two readings in a row above the limit, so one bad reading can't stop the test.
     const int cpuLim = m_cpuLimit->value(), gpuLim = m_gpuLimit->value();
@@ -364,10 +425,38 @@ void MainWindow::trackRun(const Snapshot &s)
 
 void MainWindow::startTest()
 {
-    const bool cpu = m_cpuOn->isChecked(), gpu = m_gpuOn->isChecked();
-    if (!cpu && !gpu) {
-        m_status->setText("Choose CPU, GPU, or both.");
+    const bool cpu = m_cpuOn->isChecked(), gpu = m_gpuOn->isChecked(), mem = m_memOn->isChecked();
+    if (!cpu && !gpu && !mem) {
+        m_status->setText("Choose CPU, GPU, RAM, or any combination.");
         return;
+    }
+
+    // RAM first: it is the part that can fail to start (not enough free memory).
+    QString memNote;
+    if (mem) {
+        const Snapshot s = m_sensors.read();
+        const double freeMiB = s.memTotalMiB - s.memUsedMiB;
+        const double maxMiB = freeMiB - 1536;  // leave headroom for the desktop and other apps
+        double wantMiB = m_memSize->value() * 1024.0;
+        if (maxMiB < 1024) {
+            m_status->setText(QString("Not enough free RAM for a memory test (%1 GiB free).").arg(freeMiB / 1024.0, 0, 'f', 1));
+            return;
+        }
+        if (wantMiB > maxMiB) {
+            wantMiB = maxMiB;
+            memNote = QString(" (RAM test capped to %1 GiB, what is free)").arg(maxMiB / 1024.0, 0, 'f', 1);
+        }
+        QString err;
+        if (!m_mem.start(std::size_t(wantMiB) * 1024 * 1024, QThread::idealThreadCount(),
+                         MemStress::Mode(m_memMode->currentData().toInt()), &err)) {
+            m_status->setText("RAM test could not start: " + err);
+            return;
+        }
+        m_memTestGiB = wantMiB / 1024.0;
+        m_swapAtStartMiB = s.swapUsedMiB;
+        m_swapGrew = false;
+        m_memLastBytes = 0;
+        m_memRateClock.invalidate();
     }
 
     m_peaks = {};
@@ -375,6 +464,7 @@ void MainWindow::startTest()
     m_runSeconds = m_duration->currentData().toInt();
     m_runCpu = cpu;
     m_runGpu = gpu;
+    m_runMem = mem;
     m_runClock.start();
     m_running = true;
 
@@ -394,7 +484,9 @@ void MainWindow::startTest()
     QStringList what;
     if (cpu) what << QString("CPU (%1 threads, %2)").arg(m_threads->value()).arg(m_cpuMode->currentText());
     if (gpu) what << QString("GPU (%1)").arg(m_gpuLoad->currentText());
-    m_status->setText("Running: " + what.join(" + ") + (m_runSeconds ? QString(" for %1").arg(m_duration->currentText()) : QString(" until stopped")));
+    if (mem) what << QString("RAM (%1 GiB, %2)").arg(m_memTestGiB, 0, 'f', 1).arg(m_memMode->currentText());
+    m_status->setText("Running: " + what.join(" + ") +
+                      (m_runSeconds ? QString(" for %1").arg(m_duration->currentText()) : QString(" until stopped")) + memNote);
 }
 
 void MainWindow::stopTest(const QString &reason)
@@ -403,6 +495,7 @@ void MainWindow::stopTest(const QString &reason)
         return;
     m_running = false;
     m_cpu.stop();
+    m_mem.stop();
     if (m_gpu) {
         m_gpu->disconnect(this);
         m_gpu->hide();
@@ -424,6 +517,18 @@ void MainWindow::stopTest(const QString &reason)
                           fmt(p.gpuPower, 0, " W"),
                           p.gpuClockN ? fmt(p.gpuClockSum / p.gpuClockN, 0, " MHz") : QString("—"),
                           p.fpsN ? fmt(p.fpsSum / p.fpsN, 1, " FPS") : QString("—"));
+    if (m_runMem) {
+        const bool verify = m_memMode->currentData().toInt() == MemStress::Verify;
+        const double secs = std::max<qint64>(1, m_runClock.elapsed()) / 1000.0;
+        parts << QString("RAM %1 GiB, %2 passes, avg %3 GB/s, %4%5")
+                     .arg(m_memTestGiB, 0, 'f', 1)
+                     .arg(m_mem.passes(), 0, 'f', 1)
+                     .arg(m_mem.bytesProcessed() / secs / 1e9, 0, 'f', 1)
+                     .arg(verify ? QString("%1 errors").arg(m_mem.errors()) : QString("bandwidth only"))
+                     .arg(m_swapGrew ? " (warning: swap grew during the test)" : "");
+        m_memTest->setText(verify ? (m_mem.errors() ? "FAILED" : QString("passed (%1 passes)").arg(m_mem.passes(), 0, 'f', 1))
+                                  : QString("done"));
+    }
     m_status->setText(QString("<b>%1</b> after %2. %3").arg(reason.toHtmlEscaped(), mmss(el), parts.join(" · ").toHtmlEscaped()));
     m_timeLabel->setText(mmss(el) + "  (done)");
 
@@ -433,7 +538,7 @@ void MainWindow::stopTest(const QString &reason)
 
 void MainWindow::setControlsEnabled(bool on)
 {
-    for (QWidget *w : std::initializer_list<QWidget *>{m_cpuOn, m_threads, m_gpuOn, m_duration})
+    for (QWidget *w : std::initializer_list<QWidget *>{m_cpuOn, m_threads, m_gpuOn, m_duration, m_memOn, m_memSize, m_memMode})
         w->setEnabled(on);
     m_cpuMode->setEnabled(on && CpuStress::avx2Supported());
     // GPU load and the safety limits can be changed during a run.
