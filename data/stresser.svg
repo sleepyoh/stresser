@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3048"/>
+      <stop offset="1" stop-color="#12141d"/>
+    </linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3b4263"/>
+      <stop offset="1" stop-color="#1e2233"/>
+    </linearGradient>
+    <linearGradient id="pin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9d0ea"/>
+      <stop offset="1" stop-color="#7c86ad"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.5">
+      <stop offset="0" stop-color="#ff6a1a" stop-opacity="0.75"/>
+      <stop offset="0.6" stop-color="#ff3d2e" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#ff3d2e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ff2d55"/>
+      <stop offset="0.45" stop-color="#ff6a1a"/>
+      <stop offset="1" stop-color="#ffc83d"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#fff6d6"/>
+      <stop offset="1" stop-color="#ffd23f"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Background tile -->
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
+  <rect x="8.5" y="8.5" width="111" height="111" rx="25.5" fill="none" stroke="#ffffff" stroke-opacity="0.08"/>
+
+  <!-- Chip pins -->
+  <g fill="url(#pin)">
+    <rect x="39.5" y="19" width="5" height="12" rx="2"/>
+    <rect x="50.5" y="19" width="5" height="12" rx="2"/>
+    <rect x="61.5" y="19" width="5" height="12" rx="2"/>
+    <rect x="72.5" y="19" width="5" height="12" rx="2"/>
+    <rect x="83.5" y="19" width="5" height="12" rx="2"/>
+    <rect x="39.5" y="97" width="5" height="12" rx="2"/>
+    <rect x="50.5" y="97" width="5" height="12" rx="2"/>
+    <rect x="61.5" y="97" width="5" height="12" rx="2"/>
+    <rect x="72.5" y="97" width="5" height="12" rx="2"/>
+    <rect x="83.5" y="97" width="5" height="12" rx="2"/>
+    <rect x="19" y="39.5" width="12" height="5" rx="2"/>
+    <rect x="19" y="50.5" width="12" height="5" rx="2"/>
+    <rect x="19" y="61.5" width="12" height="5" rx="2"/>
+    <rect x="19" y="72.5" width="12" height="5" rx="2"/>
+    <rect x="19" y="83.5" width="12" height="5" rx="2"/>
+    <rect x="97" y="39.5" width="12" height="5" rx="2"/>
+    <rect x="97" y="50.5" width="12" height="5" rx="2"/>
+    <rect x="97" y="61.5" width="12" height="5" rx="2"/>
+    <rect x="97" y="72.5" width="12" height="5" rx="2"/>
+    <rect x="97" y="83.5" width="12" height="5" rx="2"/>
+  </g>
+
+  <!-- Chip body -->
+  <rect x="29" y="29" width="70" height="70" rx="11" fill="url(#chip)" stroke="#6a74a3" stroke-width="2"/>
+  <circle cx="64" cy="70" r="34" fill="url(#glow)"/>
+
+  <!-- Flame -->
+  <path fill="url(#flame)"
+        d="M64 35 C70 47 84 54 84 72 C84 84.5 75 93 64 93 C53 93 44 84.5 44 72
+           C44 62 49.5 56 54 49.5 C55 57.5 58 62 61.5 63.5 C59 54 60 44 64 35 Z"/>
+  <path fill="url(#core)"
+        d="M64.5 58 C68.5 65 75.5 69.5 75.5 77.5 C75.5 84.5 70.5 89 64.5 89 C58.5 89 53.5 84.5 53.5 78.5
+           C53.5 72.5 57.5 70 60 66 C61 70 62.8 71.5 64.8 72.5 C63.5 67.5 63.5 62.5 64.5 58 Z"/>
+
+  <!-- Corner mark on the chip (pin 1) -->
+  <circle cx="38" cy="38" r="2.5" fill="#9aa3c9"/>
+</svg>
