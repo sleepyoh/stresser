@@ -1,0 +1,80 @@
+#pragma once
+
+#include "cpustress.h"
+#include "gpuwindow.h"
+#include "sensors.h"
+
+#include <QElapsedTimer>
+#include <QMainWindow>
+#include <QPointer>
+
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QProgressBar;
+class QPushButton;
+class QSpinBox;
+class QTimer;
+class Graph;
+class CoreBars;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    MainWindow();
+    ~MainWindow() override;
+
+protected:
+    void closeEvent(QCloseEvent *e) override;
+
+private:
+    QWidget *buildControls();
+    QWidget *buildCpuCard();
+    QWidget *buildGpuCard();
+    QWidget *buildMemCard();
+
+    void tick();
+    void updateUi(const Snapshot &s);
+    void trackRun(const Snapshot &s);
+    void startTest();
+    void stopTest(const QString &reason);
+    void setControlsEnabled(bool on);
+
+    Sensors m_sensors;
+    CpuStress m_cpu;
+    QPointer<GpuWindow> m_gpu;
+    QTimer *m_timer = nullptr;
+
+    // Controls
+    QCheckBox *m_cpuOn, *m_gpuOn;
+    QSpinBox *m_threads, *m_cpuLimit, *m_gpuLimit;
+    QComboBox *m_cpuMode, *m_gpuLoad, *m_duration;
+    QPushButton *m_startBtn;
+    QLabel *m_timeLabel, *m_status;
+
+    // CPU card
+    QLabel *m_cpuTemp, *m_cpuUsage, *m_cpuClock, *m_cpuPower, *m_cpuTempsDetail;
+    CoreBars *m_coreBars;
+    Graph *m_cpuGraph;
+
+    // GPU card
+    QLabel *m_gpuTemp, *m_gpuTempsDetail, *m_gpuBusy, *m_gpuPower, *m_gpuClock, *m_gpuFps;
+    Graph *m_gpuGraph, *m_gpuPowerGraph;
+
+    // Memory card
+    QLabel *m_memLabel, *m_swapLabel, *m_vramLabel;
+    QProgressBar *m_memBar, *m_swapBar, *m_vramBar;
+    Graph *m_memGraph;
+
+    // Run state
+    bool m_running = false;
+    QElapsedTimer m_runClock;
+    int m_runSeconds = 0;  // 0 = unlimited
+    bool m_runCpu = false, m_runGpu = false;
+    int m_cpuOverTicks = 0, m_gpuOverTicks = 0;
+    struct Peaks {
+        double cpuTemp = NAN, cpuPower = NAN, gpuJunction = NAN, gpuEdge = NAN, gpuMem = NAN, gpuPower = NAN;
+        double cpuClockSum = 0, gpuClockSum = 0, fpsSum = 0;
+        int cpuClockN = 0, gpuClockN = 0, fpsN = 0;
+    } m_peaks;
+};
