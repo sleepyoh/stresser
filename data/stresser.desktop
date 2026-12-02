@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Stresser
+Comment=CPU/GPU stress test and hardware monitor
+Exec=stresser
+Icon=stresser
+Terminal=false
+Categories=System;Monitor;

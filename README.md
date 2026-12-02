@@ -20,6 +20,6 @@ qmake6 && make -j$(nproc)
 ./stresser
 ```
 
-`make install` installs to `~/.local/bin`, with a launcher in `~/.local/share/applications`.
+`make install` installs the binary, launcher and icon to `~/.local`. For a system-wide install (e.g. in a container build), use `qmake6 PREFIX=/usr && make && make install`.
 
 **Keys in the GPU window:** F11 for fullscreen, Esc to stop.
