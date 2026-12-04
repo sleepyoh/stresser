@@ -251,18 +251,19 @@ void LogChart::paintEvent(QPaintEvent *)
     if (cursor)
         p.drawText(QRectF(10, 4, width() - 20, 20), Qt::AlignRight | Qt::AlignVCenter, "at " + hms(m_t[m_cursor]));
 
-    // Legend: average and max, or the values under the pointer. Fixed slots, so nothing jumps around.
+    // Legend: average and max, or the values under the pointer. Spaced for the longer of the two,
+    // so nothing jumps around.
     p.setFont(font());
-    const double slot = (width() - 20) / double(std::max<qsizetype>(3, m_series.size()));
-    for (int i = 0; i < m_series.size(); ++i) {
-        const Series &s = m_series[i];
-        const double x = 10 + i * slot;
+    double x = 10;
+    for (const Series &s : m_series) {
+        auto num = [&](double v) { return std::isnan(v) ? QString("—") : QString::number(v, 'f', m_decimals); };
+        const QString stats = s.name + "  avg " + num(s.avg) + ", max " + num(s.max);
         p.setPen(QPen(color(s), 3));
         p.drawLine(QPointF(x, 36), QPointF(x + 12, 36));
-        auto num = [&](double v) { return std::isnan(v) ? QString("—") : QString::number(v, 'f', m_decimals); };
-        const QString text = s.name + (cursor ? "  " + num(s.v.value(m_cursor, NAN)) : "  avg " + num(s.avg) + ", max " + num(s.max));
         p.setPen(pal.color(QPalette::Text));
-        p.drawText(QRectF(x + 18, 26, slot - 22, 20), Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(text, Qt::ElideRight, int(slot - 22)));
+        p.drawText(QRectF(x + 18, 26, width() - x - 18, 20), Qt::AlignLeft | Qt::AlignVCenter,
+                   cursor ? s.name + "  " + num(s.v.value(m_cursor, NAN)) : stats);
+        x += 18 + p.fontMetrics().horizontalAdvance(stats) + 16;
     }
 
     if (cursor) {

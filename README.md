@@ -13,6 +13,8 @@ A native Qt6 CPU/GPU stress test and hardware monitor for Linux.
 - **Network:** current traffic, and an internet speed test (download, upload, ping) that contacts speed.cloudflare.com only when you start it
 - **Logging:** one CSV row per second in `Documents/Stresser`, with or without a stress test (e.g. while gaming), written live so it survives a freeze, with charts to look through saved logs
 
+![Log of a run with a stress test, a disk test and a network test](docs/log.png)
+
 Reads sensors from `/sys` and `/proc`. Tested on Ryzen (k10temp) and AMD Radeon (amdgpu).
 
 ## Build
