@@ -8,11 +8,21 @@
 #include <cmath>
 #include <unistd.h>
 
+static QString logDir() { return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/Stresser"; }
+
+QStringList RunLog::saved()
+{
+    QStringList out;
+    for (const QFileInfo &f : QDir(logDir()).entryInfoList({"*.csv"}, QDir::Files, QDir::Name | QDir::Reversed))
+        out << f.filePath();
+    return out;
+}
+
 bool RunLog::start()
 {
     stop();
     m_header = false;
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/Stresser";
+    const QString dir = logDir();
     m_file.setFileName(dir + "/" + QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss") + ".csv");
     return QDir().mkpath(dir) && m_file.open(QIODevice::WriteOnly | QIODevice::NewOnly);
 }

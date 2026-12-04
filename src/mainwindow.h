@@ -21,6 +21,7 @@ class QSpinBox;
 class QTimer;
 class Graph;
 class CoreBars;
+class LogView;
 class NetPanel;
 
 class MainWindow : public QMainWindow {
@@ -46,6 +47,7 @@ private:
     void setControlsEnabled(bool on);
     void showRenderer(bool on);
     void toggleLog();
+    void openLog(const QString &path);
     void logTest(bool on);
     void logRow(const Snapshot &s);
 
@@ -54,6 +56,7 @@ private:
     MemStress m_mem;
     RunLog m_log;
     QElapsedTimer m_logClock;
+    QPointer<LogView> m_logView;
     bool m_logIsAuto = false;  // started by a test, so it stops with it
     std::unique_ptr<GpuBurner> m_burner;  // the GPU load
     QPointer<GpuWindow> m_gpu;            // optional visible renderer

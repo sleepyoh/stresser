@@ -11,6 +11,7 @@ public:
     void stop() { m_file.close(); }
     bool active() const { return m_file.isOpen(); }
     QString path() const { return m_file.fileName(); }
+    static QStringList saved();  // all saved logs, newest first
 
     void addRow(qint64 elapsedSecs, const QVector<QPair<const char *, double>> &values);  // NaN = empty cell
 

@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "diskpanel.h"
 #include "graph.h"
+#include "logview.h"
 #include "netpanel.h"
 
 #include <QCheckBox>
@@ -16,7 +17,6 @@
 #include <QSpinBox>
 #include <QThread>
 #include <QTimer>
-#include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
@@ -221,7 +221,9 @@ QWidget *MainWindow::buildControls()
                          "Works with or without a stress test, e.g. while gaming.");
     connect(m_logBtn, &QPushButton::clicked, this, &MainWindow::toggleLog);
     m_logLabel = new QLabel;
-    m_logLabel->setOpenExternalLinks(true);
+    connect(m_logLabel, &QLabel::linkActivated, this, &MainWindow::openLog);
+    if (!RunLog::saved().isEmpty())
+        m_logLabel->setText(QString("<a href=\"%1\">Open logs</a>").arg(RunLog::saved().first().toHtmlEscaped()));
     m_logLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     g->addWidget(m_logLabel, 0, 5, 1, 3);
     g->addWidget(m_logTests, 1, 5, 1, 2, Qt::AlignRight);
@@ -421,7 +423,7 @@ void MainWindow::toggleLog()
     if (m_log.active()) {
         m_log.stop();
         m_logLabel->setText(QString("Logged %1 · <a href=\"%2\">Open log</a>")
-                                .arg(mmss(m_logClock.elapsed() / 1000), QUrl::fromLocalFile(m_log.path()).toString(QUrl::FullyEncoded)));
+                                .arg(mmss(m_logClock.elapsed() / 1000), m_log.path().toHtmlEscaped()));
         m_logBtn->setText("Start logging");
     } else if (m_log.start()) {
         m_logClock.start();
@@ -430,6 +432,16 @@ void MainWindow::toggleLog()
     } else {
         m_logLabel->setText("Could not create the log file");
     }
+}
+
+void MainWindow::openLog(const QString &path)
+{
+    if (!m_logView)
+        m_logView = new LogView(this);
+    m_logView->open(path);
+    m_logView->show();
+    m_logView->raise();
+    m_logView->activateWindow();
 }
 
 void MainWindow::logRow(const Snapshot &s)
