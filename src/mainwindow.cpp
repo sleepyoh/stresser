@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "diskpanel.h"
 #include "graph.h"
 
 #include <QCheckBox>
@@ -69,13 +70,16 @@ MainWindow::MainWindow()
     cards->addWidget(buildMemCard(), 2);
     root->addLayout(cards, 1);
 
+    // Independent of the stress run, so it can also be used while the system is under load.
+    root->addWidget(new DiskPanel);
+
     m_status = new QLabel("Ready. Choose what to stress and press Start.");
     m_status->setWordWrap(true);
     m_status->setTextInteractionFlags(Qt::TextSelectableByMouse);
     root->addWidget(m_status);
 
     setCentralWidget(central);
-    resize(1280, 640);
+    resize(1280, 710);
 
     m_timer = new QTimer(this);
     m_timer->setInterval(1000);
