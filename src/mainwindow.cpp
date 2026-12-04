@@ -1,6 +1,7 @@
 #include "mainwindow.h"
 #include "diskpanel.h"
 #include "graph.h"
+#include "netpanel.h"
 
 #include <QCheckBox>
 #include <QCloseEvent>
@@ -71,8 +72,11 @@ MainWindow::MainWindow()
     cards->addWidget(buildMemCard(), 2);
     root->addLayout(cards, 1);
 
-    // Independent of the stress run, so it can also be used while the system is under load.
-    root->addWidget(new DiskPanel);
+    // Independent of the stress run, so they can also be used while the system is under load.
+    auto *speed = new QHBoxLayout;
+    speed->addWidget(new DiskPanel, 1);
+    speed->addWidget(m_net = new NetPanel, 1);
+    root->addLayout(speed);
 
     m_status = new QLabel("Ready. Choose what to stress and press Start.");
     m_status->setWordWrap(true);
@@ -398,6 +402,8 @@ void MainWindow::updateUi(const Snapshot &s)
         m_memGBs = NAN;
     }
     m_memGraph->addSample({memPct, vramPct, m_memGBs});
+
+    m_net->setTraffic(s.netDownBps, s.netUpBps);
 }
 
 // Starts or stops the automatic log of a stress test; leaves a manually started log alone.
@@ -439,7 +445,8 @@ void MainWindow::logRow(const Snapshot &s)
                       {"gpu_busy_pct", s.gpuBusy}, {"gpu_power_w", s.gpuPowerW}, {"gpu_clock_mhz", s.gpuClockMHz},
                       {"gpu_fan_rpm", s.gpuFanRpm}, {"gpu_passes_per_s", m_burner ? m_burner->passesPerSec() : NAN},
                       {"ram_used_mib", s.memUsedMiB}, {"swap_used_mib", s.swapUsedMiB}, {"vram_used_mib", s.vramUsedMiB},
-                      {"ram_test_gb_per_s", m_memGBs}, {"ram_test_errors", m_mem.running() ? double(m_mem.errors()) : NAN}});
+                      {"ram_test_gb_per_s", m_memGBs}, {"ram_test_errors", m_mem.running() ? double(m_mem.errors()) : NAN},
+                      {"net_down_mbit", s.netDownBps / 1e6}, {"net_up_mbit", s.netUpBps / 1e6}});
 }
 
 void MainWindow::trackRun(const Snapshot &s)

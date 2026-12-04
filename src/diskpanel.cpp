@@ -1,11 +1,9 @@
 #include "diskpanel.h"
+#include "resultcell.h"
 
 #include <QComboBox>
-#include <QHBoxLayout>
-#include <QLabel>
 #include <QPushButton>
 #include <QTimer>
-#include <QVBoxLayout>
 
 #include <functional>
 
@@ -26,7 +24,9 @@ public:
 
 DiskPanel::DiskPanel(QWidget *parent) : QGroupBox("Disk speed", parent)
 {
-    auto *h = new QHBoxLayout(this);
+    auto *v = new QVBoxLayout(this);
+    auto *h = new QHBoxLayout;
+    v->addLayout(h);
 
     auto *combo = new DriveCombo;
     combo->refresh = [this] { refreshDrives(); };
@@ -49,26 +49,12 @@ DiskPanel::DiskPanel(QWidget *parent) : QGroupBox("Disk speed", parent)
     h->addWidget(m_size);
     h->addWidget(m_button);
 
-    auto addValue = [&](DiskBench::Phase p, const QString &title, const QString &tip) {
-        auto *v = new QVBoxLayout;
-        auto *t = new QLabel(title);
-        t->setAlignment(Qt::AlignCenter);
-        auto *l = m_values[p] = new QLabel("—");
-        l->setAlignment(Qt::AlignCenter);
-        l->setMinimumWidth(125);
-        l->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        l->setToolTip(tip);
-        QFont f = l->font();
-        f.setBold(true);
-        l->setFont(f);
-        v->addWidget(t);
-        v->addWidget(l);
-        h->addLayout(v);
-    };
-    addValue(DiskBench::SeqRead, "Read", "Large files: 1 MiB blocks, 8 at a time");
-    addValue(DiskBench::SeqWrite, "Write", "Large files: 1 MiB blocks, 8 at a time");
-    addValue(DiskBench::RandRead, "Random read", "Small scattered reads: 4 KiB blocks, 32 at a time");
-    addValue(DiskBench::RandWrite, "Random write", "Small scattered writes: 4 KiB blocks, 32 at a time");
+    auto *row = new QHBoxLayout;
+    v->addLayout(row);
+    m_values[DiskBench::SeqRead] = addResultCell(row, "Read", "Large files: 1 MiB blocks, 8 at a time");
+    m_values[DiskBench::SeqWrite] = addResultCell(row, "Write", "Large files: 1 MiB blocks, 8 at a time");
+    m_values[DiskBench::RandRead] = addResultCell(row, "Random read", "Small scattered reads: 4 KiB blocks, 32 at a time");
+    m_values[DiskBench::RandWrite] = addResultCell(row, "Random write", "Small scattered writes: 4 KiB blocks, 32 at a time");
 
     m_poll = new QTimer(this);
     m_poll->setInterval(200);

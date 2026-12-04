@@ -1,6 +1,6 @@
 TEMPLATE = app
 TARGET = stresser
-QT += widgets opengl
+QT += widgets opengl network
 CONFIG += c++20 release warn_on
 CONFIG -= debug_and_release
 
@@ -10,8 +10,8 @@ QMAKE_CXXFLAGS_RELEASE += -O2
 OBJECTS_DIR = build
 MOC_DIR = build
 
-HEADERS += src/sensors.h src/cpustress.h src/gpuwindow.h src/graph.h src/mainwindow.h src/memstress.h src/diskbench.h src/diskpanel.h src/runlog.h
-SOURCES += src/main.cpp src/sensors.cpp src/cpustress.cpp src/gpuwindow.cpp src/graph.cpp src/mainwindow.cpp src/memstress.cpp src/diskbench.cpp src/diskpanel.cpp src/runlog.cpp
+HEADERS += src/sensors.h src/cpustress.h src/gpuwindow.h src/graph.h src/mainwindow.h src/memstress.h src/diskbench.h src/diskpanel.h src/runlog.h src/nettest.h src/netpanel.h src/resultcell.h
+SOURCES += src/main.cpp src/sensors.cpp src/cpustress.cpp src/gpuwindow.cpp src/graph.cpp src/mainwindow.cpp src/memstress.cpp src/diskbench.cpp src/diskpanel.cpp src/runlog.cpp src/nettest.cpp src/netpanel.cpp
 
 # Install location for `make install`:
 #   qmake6                -> ~/.local  (per-user, default)

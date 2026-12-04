@@ -21,6 +21,7 @@ class QSpinBox;
 class QTimer;
 class Graph;
 class CoreBars;
+class NetPanel;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -78,6 +79,8 @@ private:
     QLabel *m_memLabel, *m_swapLabel, *m_vramLabel, *m_memTest;
     QProgressBar *m_memBar, *m_swapBar, *m_vramBar;
     Graph *m_memGraph;
+
+    NetPanel *m_net;
 
     // Run state
     bool m_running = false;

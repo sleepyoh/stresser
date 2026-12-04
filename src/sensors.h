@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QElapsedTimer>
+#include <QHash>
 #include <QPair>
 #include <QString>
 #include <QVector>
@@ -27,6 +29,9 @@ struct Snapshot {
     // Memory (MiB)
     double memTotalMiB = NAN, memUsedMiB = NAN;
     double swapTotalMiB = NAN, swapUsedMiB = NAN;
+
+    // Network traffic on all physical cards, bit/s
+    double netDownBps = NAN, netUpBps = NAN;
 };
 
 class Sensors {
@@ -45,6 +50,7 @@ private:
     void readCpuClock(Snapshot &s);
     void readCpuPower(Snapshot &s);
     void readMemory(Snapshot &s);
+    void readNetwork(Snapshot &s);
 
     QString m_cpuName, m_gpuName;
     int m_nCpus = 0;
@@ -58,6 +64,9 @@ private:
     QString m_raplEnergy;
     double m_raplLastUj = NAN;
     qint64 m_raplLastNs = 0;
+
+    QHash<QString, QPair<double, double>> m_prevNet;  // card -> bytes received, sent
+    QElapsedTimer m_netClock;
 
     QVector<quint64> m_prevTotal, m_prevIdle;       // [0] = aggregate
 };

@@ -248,6 +248,31 @@ void Sensors::readMemory(Snapshot &s)
     s.swapUsedMiB = swTotal - swFree;
 }
 
+void Sensors::readNetwork(Snapshot &s)
+{
+    const double secs = m_netClock.isValid() ? double(m_netClock.nsecsElapsed()) / 1e9 : 0;
+    m_netClock.start();
+    QHash<QString, QPair<double, double>> now;
+    double down = 0, up = 0;
+    const QString base = "/sys/class/net/";
+    for (const QString &card : QDir(base).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (!QFileInfo::exists(base + card + "/device"))
+            continue;  // loopback, VPNs and bridges would count the same traffic twice
+        const double rx = readNum(base + card + "/statistics/rx_bytes"), tx = readNum(base + card + "/statistics/tx_bytes");
+        now[card] = {rx, tx};
+        const auto prev = m_prevNet.constFind(card);
+        if (prev != m_prevNet.constEnd() && rx >= prev->first && tx >= prev->second) {
+            down += rx - prev->first;
+            up += tx - prev->second;
+        }
+    }
+    if (secs > 0 && !now.isEmpty()) {
+        s.netDownBps = down * 8 / secs;
+        s.netUpBps = up * 8 / secs;
+    }
+    m_prevNet = now;
+}
+
 Snapshot Sensors::read()
 {
     Snapshot s;
@@ -255,6 +280,7 @@ Snapshot Sensors::read()
     readCpuClock(s);
     readCpuPower(s);
     readMemory(s);
+    readNetwork(s);
 
     s.cpuTemp = readNum(m_cpuMainTemp, 0.001);
     for (const auto &t : m_cpuTempPaths)
