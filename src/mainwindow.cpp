@@ -101,7 +101,7 @@ MainWindow::~MainWindow()
 
 QWidget *MainWindow::buildControls()
 {
-    auto *box = new QGroupBox("Test");
+    auto *box = new QGroupBox;
     auto *g = new QGridLayout(box);
 
     m_cpuOn = new QCheckBox("CPU");
