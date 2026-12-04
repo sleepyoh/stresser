@@ -111,12 +111,10 @@ QWidget *MainWindow::buildControls()
     m_threads->setValue(QThread::idealThreadCount());
     m_threads->setSuffix(" threads");
     m_cpuMode = new QComboBox;
-    m_cpuMode->addItem("AVX2 FMA (max heat)", CpuStress::Avx2);
-    m_cpuMode->addItem("Scalar (lighter)", CpuStress::Scalar);
-    if (!CpuStress::avx2Supported()) {
-        m_cpuMode->setCurrentIndex(1);
-        m_cpuMode->setEnabled(false);
-    }
+    m_cpuMode->addItem("AVX2", CpuStress::Avx2);
+    m_cpuMode->addItem("Scalar", CpuStress::Scalar);
+    m_cpuMode->setCurrentIndex(m_cpuMode->findData(CpuStress::Scalar));
+    m_cpuMode->setEnabled(CpuStress::avx2Supported());
 
     m_gpuOn = new QCheckBox("GPU");
     m_gpuOn->setChecked(true);

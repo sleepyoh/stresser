@@ -15,37 +15,38 @@ void lowerPriority()
     setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10);
 }
 
-// 12 independent FMA chains plus L1 loads keep both FMA pipes and the load ports busy.
-// a = a*m + c converges to c/(1-m) = 1.0, so values stay normal (no denormals, no inf).
+// 12 independent FMA chains, each with its own L1 load, fill both FMA pipes and both load ports.
+// The random multipliers keep the data changing: repeating the same values would use less power.
+// They stay between 0.5 and 0.99 in size, so the results never overflow or fade out.
 __attribute__((target("avx2,fma"))) void avx2Worker(std::atomic<bool> &stop, int id)
 {
     lowerPriority();
-    alignas(32) double buf[256];
-    for (int i = 0; i < 256; ++i)
-        buf[i] = 0.9999999 + i * 1e-12;
+    constexpr int kRows = 8, kRow = 12 * 4;
+    alignas(32) double buf[kRows * kRow];
+    unsigned long long x = 88172645463325252ull + id;
+    for (double &v : buf) {
+        x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+        v = (0.5 + 0.49 * double(x >> 11) / double(1ull << 53)) * ((x & 1) ? 1 : -1);
+    }
 
-    const __m256d c = _mm256_set1_pd(1e-7);
-    __m256d a0 = _mm256_set1_pd(0.10 + id), a1 = _mm256_set1_pd(0.11 + id), a2 = _mm256_set1_pd(0.12 + id),
-            a3 = _mm256_set1_pd(0.13 + id), a4 = _mm256_set1_pd(0.14 + id), a5 = _mm256_set1_pd(0.15 + id),
-            a6 = _mm256_set1_pd(0.16 + id), a7 = _mm256_set1_pd(0.17 + id), a8 = _mm256_set1_pd(0.18 + id),
-            a9 = _mm256_set1_pd(0.19 + id), a10 = _mm256_set1_pd(0.20 + id), a11 = _mm256_set1_pd(0.21 + id);
+    const __m256d c = _mm256_set1_pd(1.2345678901234567);
+    __m256d a0 = c, a1 = c, a2 = c, a3 = c, a4 = c, a5 = c, a6 = c, a7 = c, a8 = c, a9 = c, a10 = c, a11 = c;
 
     while (!stop.load(std::memory_order_relaxed)) {
         for (int it = 0; it < (1 << 18); ++it) {
-            const double *p = buf + ((it * 4) & 255);
-            __m256d m = _mm256_load_pd(p);
-            a0 = _mm256_fmadd_pd(a0, m, c);
-            a1 = _mm256_fmadd_pd(a1, m, c);
-            a2 = _mm256_fmadd_pd(a2, m, c);
-            a3 = _mm256_fmadd_pd(a3, m, c);
-            a4 = _mm256_fmadd_pd(a4, m, c);
-            a5 = _mm256_fmadd_pd(a5, m, c);
-            a6 = _mm256_fmadd_pd(a6, m, c);
-            a7 = _mm256_fmadd_pd(a7, m, c);
-            a8 = _mm256_fmadd_pd(a8, m, c);
-            a9 = _mm256_fmadd_pd(a9, m, c);
-            a10 = _mm256_fmadd_pd(a10, m, c);
-            a11 = _mm256_fmadd_pd(a11, m, c);
+            const double *p = buf + (it % kRows) * kRow;
+            a0 = _mm256_fmadd_pd(a0, _mm256_load_pd(p + 0), c);
+            a1 = _mm256_fmadd_pd(a1, _mm256_load_pd(p + 4), c);
+            a2 = _mm256_fmadd_pd(a2, _mm256_load_pd(p + 8), c);
+            a3 = _mm256_fmadd_pd(a3, _mm256_load_pd(p + 12), c);
+            a4 = _mm256_fmadd_pd(a4, _mm256_load_pd(p + 16), c);
+            a5 = _mm256_fmadd_pd(a5, _mm256_load_pd(p + 20), c);
+            a6 = _mm256_fmadd_pd(a6, _mm256_load_pd(p + 24), c);
+            a7 = _mm256_fmadd_pd(a7, _mm256_load_pd(p + 28), c);
+            a8 = _mm256_fmadd_pd(a8, _mm256_load_pd(p + 32), c);
+            a9 = _mm256_fmadd_pd(a9, _mm256_load_pd(p + 36), c);
+            a10 = _mm256_fmadd_pd(a10, _mm256_load_pd(p + 40), c);
+            a11 = _mm256_fmadd_pd(a11, _mm256_load_pd(p + 44), c);
         }
     }
 

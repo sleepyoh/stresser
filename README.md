@@ -5,7 +5,7 @@ A native Qt6 CPU/GPU stress test and hardware monitor for Linux.
 ![Stresser](docs/screenshot.png)
 
 - **Monitor:** CPU/GPU temperatures, usage, clocks, GPU power and fan, RAM/swap/VRAM, with live graphs
-- **CPU load:** AVX2 FMA (or scalar) on all threads
+- **CPU load:** scalar or AVX2, on all threads
 - **GPU load:** a no-vsync background renderer for full power draw, with an optional window showing it, to spot artifacts
 - **RAM test:** writes test patterns and reads them back to find errors (stops on the first one), or a pure bandwidth load
 - **Disk speed:** sequential and random read/write on any mounted drive, bypassing the page cache, using a temporary 1–50 GB test file
