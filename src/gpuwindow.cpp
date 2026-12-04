@@ -106,8 +106,9 @@ QSurfaceFormat glFormat()
 // ---------------------------------------------------------------------------------------------
 // GpuBurner
 
-GpuBurner::GpuBurner()
+GpuBurner::GpuBurner(Load load)
 {
+    setLoad(load);
     // Surface and context must be created in the GUI thread, then the context moves to the worker.
     m_surface = new QOffscreenSurface;
     m_surface->setFormat(glFormat());
@@ -234,10 +235,14 @@ void GpuBurner::run()
     finish();
 }
 
-// ---------------------------------------------------------------------------------------------
-// GpuWindow
+void GpuBurner::setLoad(Load load)
+{
+    m_load = load;
+    m_duty = load == Light ? 0.25 : load == Medium ? 0.5 : 1.0;
+    m_samples = load == Extreme ? 2 : 1;
+}
 
-QString GpuWindow::loadName(Load l)
+QString GpuBurner::loadName(Load l)
 {
     switch (l) {
     case Light:   return "Light";
@@ -248,10 +253,10 @@ QString GpuWindow::loadName(Load l)
     return {};
 }
 
-QString GpuWindow::loadDescription(Load l)
+QString GpuBurner::loadDescription(Load l)
 {
     switch (l) {
-    case Light:   return "Only the visible window, limited by vsync (partial load)";
+    case Light:   return "Background renderer at ~25 % duty cycle";
     case Medium:  return "Background renderer at ~50 % duty cycle";
     case Heavy:   return "Background renderer at 100 %, no vsync (full load)";
     case Extreme: return "Like Heavy, with 2×2 supersampling per pixel";
@@ -259,42 +264,22 @@ QString GpuWindow::loadDescription(Load l)
     return {};
 }
 
-GpuWindow::GpuWindow(Load load)
+// ---------------------------------------------------------------------------------------------
+// GpuWindow
+
+GpuWindow::GpuWindow(const GpuBurner *burner) : m_burner(burner)
 {
     setFormat(glFormat());
     setTitle("Stresser — GPU load");
     resize(1280, 720);
-    setLoad(load);
 }
 
 GpuWindow::~GpuWindow()
 {
-    stopBurner();
     makeCurrent();
     delete m_prog;
     m_vao.destroy();
     doneCurrent();
-}
-
-void GpuWindow::stopBurner()
-{
-    delete m_burner;  // the destructor stops and joins the thread
-    m_burner = nullptr;
-}
-
-void GpuWindow::setLoad(Load load)
-{
-    m_load = load;
-    if (load == Light) {
-        stopBurner();
-        return;
-    }
-    if (!m_burner) {
-        m_burner = new GpuBurner;
-        m_burner->start();
-    }
-    m_burner->setDuty(load == Medium ? 0.5 : 1.0);
-    m_burner->setSamples(load == Extreme ? 2 : 1);
 }
 
 void GpuWindow::initializeGL()
@@ -330,7 +315,7 @@ void GpuWindow::paintGL()
         m_prog->setUniformValue("uRes", QVector2D(w, h));
         m_prog->setUniformValue("uTime", float(m_time.elapsed() / 1000.0));
         m_prog->setUniformValue("uSteps", 128);
-        m_prog->setUniformValue("uSamples", m_load == Extreme ? 2 : 1);
+        m_prog->setUniformValue("uSamples", m_burner->load() == GpuBurner::Extreme ? 2 : 1);
         m_vao.bind();
         glDrawArrays(GL_TRIANGLES, 0, 3);
         m_vao.release();
@@ -343,9 +328,7 @@ void GpuWindow::paintGL()
         m_frames = 0;
     }
 
-    QString burn = m_burner ? (m_burner->failed() ? QString("background renderer FAILED (see terminal)")
-                                                  : QString("background: %1 passes/s @1080p").arg(m_burner->passesPerSec(), 0, 'f', 0))
-                            : QString("background: off");
+    const QString burn = QString("background: %1 passes/s @1080p").arg(m_burner->passesPerSec(), 0, 'f', 0);
     QPainter painter(this);
     QFont font = painter.font();
     font.setPointSize(11);
@@ -353,7 +336,7 @@ void GpuWindow::paintGL()
     painter.setFont(font);
     QString hud = m_failed ? "Shader error — see terminal\n" + m_error.left(300)
                            : QString("%1 FPS   %2×%3   load: %4\n%5\n%6\nF11 fullscreen · Esc stop")
-                                 .arg(m_fps, 0, 'f', 1).arg(w).arg(h).arg(loadName(m_load), burn, m_renderer);
+                                 .arg(m_fps, 0, 'f', 1).arg(w).arg(h).arg(GpuBurner::loadName(m_burner->load()), burn, m_renderer);
     QRect box(12, 12, 560, 88);
     painter.fillRect(box.adjusted(-6, -4, 6, 4), QColor(0, 0, 0, 140));
     painter.setPen(Qt::white);

@@ -3,11 +3,14 @@
 #include "cpustress.h"
 #include "gpuwindow.h"
 #include "memstress.h"
+#include "runlog.h"
 #include "sensors.h"
 
 #include <QElapsedTimer>
 #include <QMainWindow>
 #include <QPointer>
+
+#include <memory>
 
 class QCheckBox;
 class QComboBox;
@@ -40,19 +43,27 @@ private:
     void startTest();
     void stopTest(const QString &reason);
     void setControlsEnabled(bool on);
+    void showRenderer(bool on);
+    void toggleLog();
+    void logTest(bool on);
+    void logRow(const Snapshot &s);
 
     Sensors m_sensors;
     CpuStress m_cpu;
     MemStress m_mem;
-    QPointer<GpuWindow> m_gpu;
+    RunLog m_log;
+    QElapsedTimer m_logClock;
+    bool m_logIsAuto = false;  // started by a test, so it stops with it
+    std::unique_ptr<GpuBurner> m_burner;  // the GPU load
+    QPointer<GpuWindow> m_gpu;            // optional visible renderer
     QTimer *m_timer = nullptr;
 
     // Controls
-    QCheckBox *m_cpuOn, *m_gpuOn, *m_memOn;
+    QCheckBox *m_cpuOn, *m_gpuOn, *m_gpuRender, *m_memOn, *m_logTests;
     QSpinBox *m_threads, *m_cpuLimit, *m_gpuLimit, *m_memSize;
     QComboBox *m_cpuMode, *m_gpuLoad, *m_duration, *m_memMode;
-    QPushButton *m_startBtn;
-    QLabel *m_timeLabel, *m_status;
+    QPushButton *m_startBtn, *m_logBtn;
+    QLabel *m_logLabel, *m_timeLabel, *m_status;
 
     // CPU card
     QLabel *m_cpuTemp, *m_cpuUsage, *m_cpuClock, *m_cpuPower, *m_cpuTempsDetail;
@@ -80,7 +91,7 @@ private:
     int m_cpuOverTicks = 0, m_gpuOverTicks = 0;
     struct Peaks {
         double cpuTemp = NAN, cpuPower = NAN, gpuJunction = NAN, gpuEdge = NAN, gpuMem = NAN, gpuPower = NAN;
-        double cpuClockSum = 0, gpuClockSum = 0, fpsSum = 0;
-        int cpuClockN = 0, gpuClockN = 0, fpsN = 0;
+        double cpuClockSum = 0, gpuClockSum = 0, fpsSum = 0, passSum = 0;
+        int cpuClockN = 0, gpuClockN = 0, fpsN = 0, passN = 0;
     } m_peaks;
 };

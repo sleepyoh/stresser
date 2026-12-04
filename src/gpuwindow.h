@@ -15,13 +15,17 @@ class QOffscreenSurface;
 // independent of display vsync (which Wayland enforces on the visible window).
 class GpuBurner : public QThread {
 public:
-    GpuBurner();
+    enum Load { Light, Medium, Heavy, Extreme };
+    static QString loadName(Load l);
+    static QString loadDescription(Load l);
+
+    explicit GpuBurner(Load load);
     ~GpuBurner() override;
 
     void requestStop() { m_stop = true; }
-    void setDuty(double d) { m_duty = d; }            // 0..1 share of GPU time
-    void setSamples(int s) { m_samples = s; }
-    double passesPerSec() const { return m_pps; }
+    void setLoad(Load load);
+    Load load() const { return m_load; }
+    double passesPerSec() const { return m_pps; }  // full-screen 1080p passes
     bool failed() const { return m_failed; }
 
 protected:
@@ -31,24 +35,20 @@ private:
     QOpenGLContext *m_ctx = nullptr;
     QOffscreenSurface *m_surface = nullptr;
     std::atomic<bool> m_stop{false}, m_failed{false};
-    std::atomic<double> m_duty{1.0}, m_pps{0.0};
+    std::atomic<Load> m_load{Heavy};
+    std::atomic<double> m_duty{1.0}, m_pps{0.0};  // duty: 0..1 share of GPU time
     std::atomic<int> m_samples{1};
 };
 
+// Optional visible renderer, for spotting artifacts. The real load is the GpuBurner, which must
+// outlive this window.
 class GpuWindow : public QOpenGLWindow, protected QOpenGLExtraFunctions {
     Q_OBJECT
 public:
-    enum Load { Light, Medium, Heavy, Extreme };
-
-    explicit GpuWindow(Load load);
+    explicit GpuWindow(const GpuBurner *burner);
     ~GpuWindow() override;
 
-    void setLoad(Load load);
     double fps() const { return m_fps; }
-    // Full-screen 1080p passes per second done by the background burner (0 when idle).
-    double burnRate() const { return m_burner ? m_burner->passesPerSec() : 0.0; }
-    static QString loadName(Load l);
-    static QString loadDescription(Load l);
 
 signals:
     void closed();
@@ -60,13 +60,10 @@ protected:
     bool event(QEvent *e) override;
 
 private:
-    void stopBurner();
-
     QOpenGLShaderProgram *m_prog = nullptr;
     QOpenGLVertexArrayObject m_vao;
     QElapsedTimer m_time, m_fpsTimer;
-    Load m_load;
-    GpuBurner *m_burner = nullptr;
+    const GpuBurner *m_burner;
     int m_frames = 0;
     double m_fps = 0;
     QString m_renderer;

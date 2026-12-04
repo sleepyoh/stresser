@@ -15,6 +15,7 @@
 #include <QSpinBox>
 #include <QThread>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace {
@@ -116,16 +117,20 @@ QWidget *MainWindow::buildControls()
     m_gpuOn = new QCheckBox("GPU");
     m_gpuOn->setChecked(true);
     m_gpuLoad = new QComboBox;
-    for (auto l : {GpuWindow::Light, GpuWindow::Medium, GpuWindow::Heavy, GpuWindow::Extreme})
+    for (auto l : {GpuBurner::Light, GpuBurner::Medium, GpuBurner::Heavy, GpuBurner::Extreme})
     {
-        m_gpuLoad->addItem(GpuWindow::loadName(l), l);
-        m_gpuLoad->setItemData(m_gpuLoad->count() - 1, GpuWindow::loadDescription(l), Qt::ToolTipRole);
+        m_gpuLoad->addItem(GpuBurner::loadName(l), l);
+        m_gpuLoad->setItemData(m_gpuLoad->count() - 1, GpuBurner::loadDescription(l), Qt::ToolTipRole);
     }
-    m_gpuLoad->setCurrentIndex(GpuWindow::Heavy);
+    m_gpuLoad->setCurrentIndex(GpuBurner::Heavy);
     connect(m_gpuLoad, &QComboBox::currentIndexChanged, this, [this] {
-        if (m_gpu)
-            m_gpu->setLoad(GpuWindow::Load(m_gpuLoad->currentData().toInt()));
+        if (m_burner)
+            m_burner->setLoad(GpuBurner::Load(m_gpuLoad->currentData().toInt()));
     });
+    m_gpuRender = new QCheckBox("Renderer");
+    m_gpuRender->setToolTip("Also show the rendering in a window, to look for artifacts (e.g. when overclocking).\n"
+                            "Not needed for full load. Can be switched during a run.");
+    connect(m_gpuRender, &QCheckBox::toggled, this, &MainWindow::showRenderer);
 
     m_memOn = new QCheckBox("RAM");
     m_memOn->setChecked(false);  // fills most of RAM, so opt-in
@@ -163,9 +168,9 @@ QWidget *MainWindow::buildControls()
     m_gpuLimit->setSpecialValueText("off");
 
     m_startBtn = new QPushButton("Start");
-    m_startBtn->setMinimumSize(140, 56);
+    m_startBtn->setMinimumWidth(140);
+    m_startBtn->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);  // as tall as the row
     QFont bf = m_startBtn->font();
-    bf.setPointSizeF(bf.pointSizeF() * 1.4);
     bf.setBold(true);
     m_startBtn->setFont(bf);
     connect(m_startBtn, &QPushButton::clicked, this, [this] {
@@ -189,7 +194,7 @@ QWidget *MainWindow::buildControls()
     g->addWidget(m_cpuLimit, 0, 4);
 
     g->addWidget(m_gpuOn, 1, 0);
-    g->addWidget(new QLabel("Load:"), 1, 1, Qt::AlignRight);
+    g->addWidget(m_gpuRender, 1, 1);
     g->addWidget(m_gpuLoad, 1, 2);
     g->addWidget(new QLabel("Stop if GPU hotspot ≥"), 1, 3, Qt::AlignRight);
     g->addWidget(m_gpuLimit, 1, 4);
@@ -198,10 +203,27 @@ QWidget *MainWindow::buildControls()
     g->addWidget(m_memSize, 2, 1);
     g->addWidget(m_memMode, 2, 2);
 
-    g->addWidget(new QLabel("Duration:"), 0, 5, Qt::AlignRight);
-    g->addWidget(m_duration, 0, 6);
-    g->addWidget(m_timeLabel, 1, 5, 1, 2);
-    g->addWidget(m_startBtn, 0, 7, 3, 1);
+    g->addWidget(m_timeLabel, 2, 3, 1, 2);
+    g->addWidget(new QLabel("Duration:"), 2, 5, Qt::AlignRight);
+    g->addWidget(m_duration, 2, 6);
+    g->addWidget(m_startBtn, 2, 7);
+
+    m_logTests = new QCheckBox("Log tests");
+    m_logTests->setToolTip("Log every stress test automatically, from start to stop.\nA log you started yourself just keeps going.");
+    connect(m_logTests, &QCheckBox::toggled, this, [this](bool on) {
+        if (m_running)
+            logTest(on);
+    });
+    m_logBtn = new QPushButton("Start logging");
+    m_logBtn->setToolTip("Save temperatures, clocks, power and load once per second, as a CSV file in Documents/Stresser.\n"
+                         "Works with or without a stress test, e.g. while gaming.");
+    connect(m_logBtn, &QPushButton::clicked, this, &MainWindow::toggleLog);
+    m_logLabel = new QLabel;
+    m_logLabel->setOpenExternalLinks(true);
+    m_logLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    g->addWidget(m_logLabel, 0, 5, 1, 3);
+    g->addWidget(m_logTests, 1, 5, 1, 2, Qt::AlignRight);
+    g->addWidget(m_logBtn, 1, 7);
     g->setColumnStretch(2, 1);
     return box;
 }
@@ -306,6 +328,8 @@ void MainWindow::tick()
 {
     const Snapshot s = m_sensors.read();
     updateUi(s);
+    if (m_log.active())
+        logRow(s);  // before trackRun, so the reading that triggers a safety stop is logged too
     if (m_running)
         trackRun(s);
 }
@@ -334,9 +358,9 @@ void MainWindow::updateUi(const Snapshot &s)
                               fmt(s.gpuMem, 0, " °C"));
     m_gpuPower->setText(fmt(s.gpuPowerW, 0, " W") + "  of  " + fmt(s.gpuPowerCapW, 0, " W cap"));
     m_gpuClock->setText(fmt(s.gpuClockMHz, 0, " MHz") + "  /  " + fmt(s.gpuFanRpm, 0, " RPM"));
-    m_gpuFps->setText(m_gpu ? QString("%1 FPS window, %2 passes/s background (%3)")
-                                  .arg(m_gpu->fps(), 0, 'f', 0).arg(m_gpu->burnRate(), 0, 'f', 0).arg(m_gpuLoad->currentText())
-                            : QString("idle"));
+    m_gpuFps->setText(!m_burner ? QString("idle")
+                                : QString("%1 passes/s (%2)").arg(m_burner->passesPerSec(), 0, 'f', 0).arg(m_gpuLoad->currentText()) +
+                                      (m_gpu ? QString(", window %1 FPS").arg(m_gpu->fps(), 0, 'f', 0) : QString()));
     m_gpuGraph->addSample({s.gpuJunction, s.gpuEdge, s.gpuBusy});
     if (!std::isnan(s.gpuPowerCapW))
         m_gpuPowerGraph->setYMax(s.gpuPowerCapW);
@@ -376,6 +400,48 @@ void MainWindow::updateUi(const Snapshot &s)
     m_memGraph->addSample({memPct, vramPct, m_memGBs});
 }
 
+// Starts or stops the automatic log of a stress test; leaves a manually started log alone.
+void MainWindow::logTest(bool on)
+{
+    if (on && !m_log.active()) {
+        toggleLog();
+        m_logIsAuto = m_log.active();
+    } else if (!on && m_logIsAuto) {
+        toggleLog();
+    }
+}
+
+void MainWindow::toggleLog()
+{
+    m_logIsAuto = false;
+    if (m_log.active()) {
+        m_log.stop();
+        m_logLabel->setText(QString("Logged %1 · <a href=\"%2\">Open log</a>")
+                                .arg(mmss(m_logClock.elapsed() / 1000), QUrl::fromLocalFile(m_log.path()).toString(QUrl::FullyEncoded)));
+        m_logBtn->setText("Start logging");
+    } else if (m_log.start()) {
+        m_logClock.start();
+        m_logLabel->setText("Logging 0:00");
+        m_logBtn->setText("Stop logging");
+    } else {
+        m_logLabel->setText("Could not create the log file");
+    }
+}
+
+void MainWindow::logRow(const Snapshot &s)
+{
+    const qint64 el = m_logClock.elapsed() / 1000;
+    m_logLabel->setText("Logging " + mmss(el));
+    m_log.addRow(el, {{"stress_test", m_running ? 1 : 0},
+                      {"cpu_temp_c", s.cpuTemp}, {"cpu_usage_pct", s.cpuUsage}, {"cpu_clock_avg_mhz", s.cpuClockAvgMHz},
+                      {"cpu_clock_max_mhz", s.cpuClockMaxMHz}, {"cpu_power_w", s.cpuPowerW},
+                      {"gpu_edge_c", s.gpuEdge}, {"gpu_hotspot_c", s.gpuJunction}, {"gpu_mem_c", s.gpuMem},
+                      {"gpu_busy_pct", s.gpuBusy}, {"gpu_power_w", s.gpuPowerW}, {"gpu_clock_mhz", s.gpuClockMHz},
+                      {"gpu_fan_rpm", s.gpuFanRpm}, {"gpu_passes_per_s", m_burner ? m_burner->passesPerSec() : NAN},
+                      {"ram_used_mib", s.memUsedMiB}, {"swap_used_mib", s.swapUsedMiB}, {"vram_used_mib", s.vramUsedMiB},
+                      {"ram_test_gb_per_s", m_memGBs}, {"ram_test_errors", m_mem.running() ? double(m_mem.errors()) : NAN}});
+}
+
 void MainWindow::trackRun(const Snapshot &s)
 {
     auto &p = m_peaks;
@@ -386,8 +452,14 @@ void MainWindow::trackRun(const Snapshot &s)
     p.gpuMem = maxNan(p.gpuMem, s.gpuMem);
     p.gpuPower = maxNan(p.gpuPower, s.gpuPowerW);
     if (m_cpu.running() && !std::isnan(s.cpuClockAvgMHz)) { p.cpuClockSum += s.cpuClockAvgMHz; ++p.cpuClockN; }
-    if (m_gpu && !std::isnan(s.gpuClockMHz)) { p.gpuClockSum += s.gpuClockMHz; ++p.gpuClockN; }
+    if (m_burner && !std::isnan(s.gpuClockMHz)) { p.gpuClockSum += s.gpuClockMHz; ++p.gpuClockN; }
     if (m_gpu && m_gpu->fps() > 0) { p.fpsSum += m_gpu->fps(); ++p.fpsN; }
+    if (m_burner && m_burner->passesPerSec() > 0) { p.passSum += m_burner->passesPerSec(); ++p.passN; }
+
+    if (m_burner && m_burner->failed()) {
+        stopTest("GPU LOAD FAILED (details in the terminal)");
+        return;
+    }
 
     if (m_runMem) {
         if (m_mem.errors() > 0) {
@@ -471,15 +543,14 @@ void MainWindow::startTest()
     m_runMem = mem;
     m_runClock.start();
     m_running = true;
+    logTest(m_logTests->isChecked());
 
     if (cpu)
         m_cpu.start(m_threads->value(), CpuStress::Mode(m_cpuMode->currentData().toInt()));
     if (gpu) {
-        m_gpu = new GpuWindow(GpuWindow::Load(m_gpuLoad->currentData().toInt()));
-        connect(m_gpu, &GpuWindow::closed, this, [this] {
-            QTimer::singleShot(0, this, [this] { stopTest("Stopped (GPU window closed)"); });
-        });
-        m_gpu->show();
+        m_burner = std::make_unique<GpuBurner>(GpuBurner::Load(m_gpuLoad->currentData().toInt()));
+        m_burner->start();
+        showRenderer(m_gpuRender->isChecked());
     }
 
     setControlsEnabled(false);
@@ -498,14 +569,11 @@ void MainWindow::stopTest(const QString &reason)
     if (!m_running)
         return;
     m_running = false;
+    logTest(false);
     m_cpu.stop();
     m_mem.stop();
-    if (m_gpu) {
-        m_gpu->disconnect(this);
-        m_gpu->hide();
-        m_gpu->deleteLater();
-        m_gpu = nullptr;
-    }
+    showRenderer(false);  // before the burner, which it reads from
+    m_burner.reset();
 
     const qint64 el = m_runClock.elapsed() / 1000;
     const auto &p = m_peaks;
@@ -516,11 +584,12 @@ void MainWindow::stopTest(const QString &reason)
                      .arg(p.cpuClockN ? fmt(p.cpuClockSum / p.cpuClockN / 1000.0, 2, " GHz") : QString("—"))
                      .arg(std::isnan(p.cpuPower) ? QString() : ", max " + fmt(p.cpuPower, 0, " W"));
     if (m_runGpu)
-        parts << QString("GPU max hotspot %1 / edge %2 / mem %3, max %4, avg clock %5, avg %6")
+        parts << QString("GPU max hotspot %1 / edge %2 / mem %3, max %4, avg clock %5, avg %6%7")
                      .arg(fmt(p.gpuJunction, 0, " °C"), fmt(p.gpuEdge, 0, " °C"), fmt(p.gpuMem, 0, " °C"),
                           fmt(p.gpuPower, 0, " W"),
                           p.gpuClockN ? fmt(p.gpuClockSum / p.gpuClockN, 0, " MHz") : QString("—"),
-                          p.fpsN ? fmt(p.fpsSum / p.fpsN, 1, " FPS") : QString("—"));
+                          p.passN ? fmt(p.passSum / p.passN, 0, " passes/s") : QString("—"),
+                          p.fpsN ? ", window " + fmt(p.fpsSum / p.fpsN, 0, " FPS") : QString());
     if (m_runMem) {
         const bool verify = m_memMode->currentData().toInt() == MemStress::Verify;
         const double secs = std::max<qint64>(1, m_runClock.elapsed()) / 1000.0;
@@ -538,6 +607,22 @@ void MainWindow::stopTest(const QString &reason)
 
     setControlsEnabled(true);
     m_startBtn->setText("Start");
+}
+
+void MainWindow::showRenderer(bool on)
+{
+    if (!on) {
+        if (m_gpu) {
+            m_gpu->disconnect(this);
+            delete m_gpu;
+        }
+    } else if (m_burner && !m_gpu) {
+        m_gpu = new GpuWindow(m_burner.get());
+        connect(m_gpu, &GpuWindow::closed, this, [this] {
+            QTimer::singleShot(0, this, [this] { stopTest("Stopped (GPU window closed)"); });
+        });
+        m_gpu->show();
+    }
 }
 
 void MainWindow::setControlsEnabled(bool on)
