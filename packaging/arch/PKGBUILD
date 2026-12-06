@@ -1,0 +1,32 @@
+# Maintainer: sleepyoh
+pkgname=stresser
+pkgver=r1.0000000
+pkgrel=1
+pkgdesc="Native Qt6 CPU/GPU stress test and hardware monitor"
+arch=(x86_64)
+url="https://github.com/sleepyoh/stresser"
+license=(GPL-3.0-or-later)
+depends=(qt6-base)
+makedepends=(git)
+source=("$pkgname::git+https://github.com/sleepyoh/stresser.git")
+sha256sums=('SKIP')
+
+# Commit count and hash, e.g. r12.abc1234
+pkgver() {
+  cd "$pkgname"
+  printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  cd "$pkgname"
+  qmake6 PREFIX=/usr
+  make
+}
+
+# Installs the binary, the launcher, the icon and the RAPL udev rule example, which stays
+# commented out in /usr/share/stresser (see the README)
+package() {
+  cd "$pkgname"
+  make INSTALL_ROOT="$pkgdir" install
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
