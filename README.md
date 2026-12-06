@@ -28,6 +28,8 @@ qmake6 && make -j$(nproc)
 
 `make install` installs the binary, launcher and icon to `~/.local`. For a system-wide install (e.g. in a container build), use `qmake6 PREFIX=/usr && make && make install`.
 
+Arch Linux: `makepkg -si` in [`packaging/arch`](packaging/arch) builds the latest commit from GitHub as a package.
+
 ## CPU package power (optional)
 
 CPU package power comes from RAPL (`/sys/class/powercap/intel-rapl:0/energy_uj`), which the kernel makes readable by root only since [CVE-2020-8694](https://nvd.nist.gov/vuln/detail/CVE-2020-8694) ("PLATYPUS"): fine-grained energy readings can let an unprivileged program leak secrets such as cryptographic keys. Stresser never asks for root, so by default it shows "—" there.
